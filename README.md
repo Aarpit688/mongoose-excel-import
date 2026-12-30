@@ -1,6 +1,6 @@
 # mongoose-excel-import
 
-Not on npm yet.
+Install with `npm install mongoose-excel-import` (needs Mongoose 9 or later).
 
 Takes an .xlsx file and your Mongoose model, saves the good rows, and says why each other row was not saved.
 
@@ -34,7 +34,7 @@ curl -F "file=@example/sample.xlsx" http://127.0.0.1:3000/check
 
 ## Use it
 ```js
-import { importSheet } from './src/index.js'
+import { importSheet } from 'mongoose-excel-import'
 
 const result = await importSheet(buffer, {
   model: Employee,

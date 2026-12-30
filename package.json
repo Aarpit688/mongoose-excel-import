@@ -1,7 +1,6 @@
 {
   "name": "mongoose-excel-import",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "exports": "./src/index.js",
   "scripts": {
@@ -24,5 +23,21 @@
   },
   "description": "Import .xlsx files through your Mongoose model, with a reason for every row that fails",
   "license": "MIT",
-  "author": "Arpit Agarwal"
+  "author": "Arpit Agarwal",
+  "files": [
+    "src"
+  ],
+  "keywords": [
+    "mongoose",
+    "excel",
+    "xlsx",
+    "import",
+    "express",
+    "mongodb"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aarpit688/mongoose-excel-import.git"
+  },
+  "bugs": "https://github.com/Aarpit688/mongoose-excel-import/issues"
 }
