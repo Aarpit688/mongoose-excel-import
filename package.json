@@ -1,0 +1,26 @@
+{
+  "name": "mongoose-excel-import",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "node example/server.js"
+  },
+  "dependencies": {
+    "read-excel-file": "^9.3.34",
+    "write-excel-file": "^4.1.24"
+  },
+  "peerDependencies": {
+    "mongoose": ">=9"
+  },
+  "devDependencies": {
+    "express": "^5",
+    "mongoose": "^9",
+    "multer": "^2"
+  },
+  "description": "Import .xlsx files through your Mongoose model, with a reason for every row that fails",
+  "license": "MIT",
+  "author": "Arpit Agarwal"
+}
