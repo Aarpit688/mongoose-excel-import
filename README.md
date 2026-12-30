@@ -26,6 +26,12 @@ Upload `example/sample.xlsx` and press **Check** with an empty test database. Yo
 }
 ```
 
+To check the sample from a terminal, with `npm start` running (in PowerShell type `curl.exe`):
+
+```
+curl -F "file=@example/sample.xlsx" http://127.0.0.1:3000/check
+```
+
 ## Use it
 ```js
 import { importSheet } from './src/index.js'
@@ -37,10 +43,20 @@ const result = await importSheet(buffer, {
   matchBy: 'email',                            // same value = duplicate
   sheet: 'Employees',                          // sheet name or number; default is the first
   useSave: false,                              // true: save() each row so pre('save') hooks run (slower)
+  lookups: { department: { model: Department, by: 'name' } },  // cell text -> that document's _id
+  batchSize: 1000,                             // rows saved per batch
+  onProgress: ({ done, total }) => {},         // called after each batch
   dryRun: true,                                // check everything, save nothing
 })
 ```
 Returns `summary`, `rows` (row, field, reason), `ignoredColumns` and `errorFile` (.xlsx buffer or null).
+
+Nested fields use a dotted key: `columns: { 'address.city': ['City'] }`.
+
+## What is read from a cell
+- **Dates:** real date cells, text in `dateFormat`, and Excel serial numbers such as 46000 (1927 to 2119). Workbooks using the 1904 date system need real date cells.
+- **Formulas:** the value Excel last calculated and saved is used. A formula with no saved value, or one showing an error such as `#DIV/0!`, is read as **empty**. So a required field fails as missing, and an optional field is silently left out.
+- **Merged cells:** only the first (top-left) cell holds the value. The other cells are empty, so merged values are not repeated down the rows.
 
 ## Limits
 - One sheet per import, header in row 1, 10,000 rows by default.
@@ -48,6 +64,8 @@ Returns `summary`, `rows` (row, field, reason), `ignoredColumns` and `errorFile`
 - Pass a `Buffer` or a file path.
 - The example app refuses requests from other sites but has no login. Keep it on your own machine.
 - Never updates existing records.
+- The whole file is read into memory; there is no streaming.
+- If the connection drops midway, earlier batches stay saved.
 - Saving uses `insertMany`, which skips `pre('save')` hooks such as password hashing. Pass `useSave: true` if you need them.
 - Keep a unique index on the `matchBy` field: two uploads at once can both pass the duplicate check.
 - A dry run cannot promise that a later save will succeed.

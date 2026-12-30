@@ -19,20 +19,33 @@ async function saveOneByOne(fresh) {
   return { saved, errors }
 }
 
-export async function saveRows(model, fresh, { dryRun = false, useSave = false } = {}) {
-  if (dryRun || fresh.length === 0) return { saved: 0, errors: [] }
-  if (useSave) return saveOneByOne(fresh)
-
+async function insertBatch(model, batch) {
   try {
-    const docs = await model.insertMany(fresh.map(f => f.doc), { ordered: false })
+    const docs = await model.insertMany(batch.map(f => f.doc), { ordered: false })
     return { saved: docs.length, errors: [] }
   } catch (err) {
     if (!err.writeErrors) throw err                      // e.g. connection lost
 
     const errors = err.writeErrors.map(e => ({
-      row: fresh[e.index].row,                           // position in the batch -> Excel row
+      row: batch[e.index].row,                           // position in the batch -> Excel row
       reason: reasonFor(e.code, e.errmsg),
     }))
     return { saved: err.insertedDocs.length, errors }
   }
+}
+
+export async function saveRows(model, fresh, { dryRun = false, useSave = false, batchSize = 1000, onProgress } = {}) {
+  let saved = 0
+  const errors = []
+  if (dryRun) return { saved, errors }
+
+  for (let start = 0; start < fresh.length; start += batchSize) {
+    const batch = fresh.slice(start, start + batchSize)
+    const result = useSave ? await saveOneByOne(batch) : await insertBatch(model, batch)
+    saved += result.saved
+    errors.push(...result.errors)
+    await onProgress?.({ done: start + batch.length, total: fresh.length })
+  }
+
+  return { saved, errors }
 }
