@@ -31,7 +31,10 @@ export async function checkFile(buffer, { maxSheetRows, maxColumns, maxBytes }) 
       if (bytes + actual > maxBytes) throw new Error(TOO_LARGE)
       chunks.push(chunk)
     }
-    bytes += Math.max(claimed, actual)
+    // The parser trusts a declared size and cuts or pads the data to fit it.
+    const declared = !(entry.vars.flags & 0x08) || entry.vars.compressedSize > 0
+    if (declared && actual !== claimed) throw new Error('Corrupt spreadsheet')
+    bytes += actual
 
     if (entry.path.endsWith('.xml') || entry.path.endsWith('.rels')) {
       await checkXml(new TextDecoder().decode(Buffer.concat(chunks)), maxSheetRows, maxColumns)
@@ -57,8 +60,11 @@ async function checkXml(xml, maxSheetRows, maxColumns) {
 
   await parseXml(xml, null,
     (tag, attributes) => {
-      if (tag === 'sheetData') inSheet = true
-      else if (!inSheet) return
+      if (tag === 'sheetData') {
+        // a second one makes the library start over and pad the gaps again
+        if (inSheet) throw new Error('Bad sheet structure')
+        inSheet = true
+      } else if (!inSheet) return
       else if (tag === 'row') {
         if (inRow) throw new Error('Bad sheet structure')
         inRow = true

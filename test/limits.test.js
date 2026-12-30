@@ -61,7 +61,7 @@ for (const [name, extra, message] of [
   ['a prefixed row number', '<row x:r="30000"></row>', /Too many rows/],
   ['an empty prefix on a column', '<row r="3"><c :r="ZZ3"/></row>', /Too many columns/],
   ['non-ASCII tag prefixes', '<é:row/>'.repeat(20_001), /Too many rows/],
-  ['rows after sheetData closes', '</sheetData><row r="30000"/><sheetData>', /Too many rows/],
+  ['a second sheetData block', '</sheetData><sheetData>', /Bad sheet structure/],
   ['cells outside a row', '<c/>'.repeat(101), /Bad sheet structure/],
   ['rows inside rows', '<row><row/></row>', /Bad sheet structure/],
 ]) {
@@ -72,15 +72,20 @@ for (const [name, extra, message] of [
 
 const limits = { maxSheetRows: 100, maxColumns: 10, maxBytes: 1024 * 1024 }
 
-test('counts the size a file claims, not only its real size', async () => {
-  const zip = Buffer.from(zipSync({ 'a.xml': strToU8('<a/>'), 'b.xml': strToU8('<b/>') }))
-  for (const [signature, offset] of [['504b0304', 22], ['504b0102', 24]]) {
-    for (let at = zip.indexOf(signature, 0, 'hex'); at >= 0; at = zip.indexOf(signature, at + 4, 'hex')) {
-      zip.writeUInt32LE(600 * 1024, at + offset)
-    }
-  }
-  await assert.rejects(checkFile(zip, limits), /too large/)
+test('rejects rows after sheetData closes', async () => {
+  const xml = '<worksheet><sheetData></sheetData><row r="30000"/></worksheet>'
+  await assert.rejects(checkFile(Buffer.from(zipSync({ 'a.xml': strToU8(xml) })), limits), /Too many rows/)
 })
+
+// the zip header says one size, the data is another
+for (const [name, claimed] of [['understates', 2], ['overstates', 600 * 1024]]) {
+  test(`rejects a zip that ${name} a file size`, async () => {
+    const zip = Buffer.from(zipSync({ 'a.xml': strToU8('<a/>') }))
+    zip.writeUInt32LE(claimed, zip.indexOf('504b0304', 0, 'hex') + 22)
+    zip.writeUInt32LE(claimed, zip.indexOf('504b0102', 0, 'hex') + 24)
+    await assert.rejects(checkFile(zip, limits), /Corrupt spreadsheet/)
+  })
+}
 
 test('rejects a zip with too many entries', async () => {
   const files = Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [`${i}.xml`, strToU8('<a/>')]))
