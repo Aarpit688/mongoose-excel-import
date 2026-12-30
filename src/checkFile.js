@@ -3,43 +3,74 @@
 import { Readable } from 'node:stream'
 import { Parse } from 'unzipper-esm'           // the unzipper read-excel-file uses
 
+// The library's own XML parser, so both read names the same way. It is internal,
+// which is why package.json pins read-excel-file to an exact version.
+const { default: parseXml } = await import(
+  new URL('../modules/xml/parseXml.js', import.meta.resolve('read-excel-file/node'))
+)
+
 const TOO_LARGE = 'File is too large once unzipped'
-const ROW = /<(?:[\w.-]+:)?row(?=[\s/>])/
-const CELL = /<(?:[\w.-]+:)?c(?=[\s/>])/g
-const REF = /\sr\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+const MAX_ENTRIES = 1000
 
 const columnNumber = letters => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0)
 
 export async function checkFile(buffer, { maxSheetRows, maxColumns, maxBytes }) {
   let bytes = 0
+  let entries = 0
   const zip = Readable.from([buffer]).pipe(Parse({ forceStream: true }))
 
   for await (const entry of zip) {
-    if (bytes + (entry.vars.uncompressedSize || 0) > maxBytes) throw new Error(TOO_LARGE)
+    if (++entries > MAX_ENTRIES) throw new Error('Too many files inside the spreadsheet')
+    const claimed = entry.vars.uncompressedSize || 0     // the parser allocates this much
+    if (bytes + claimed > maxBytes) throw new Error(TOO_LARGE)
 
     const chunks = []
+    let actual = 0
     for await (const chunk of entry) {
-      bytes += chunk.length                              // the real size, not the claimed one
-      if (bytes > maxBytes) throw new Error(TOO_LARGE)
+      actual += chunk.length
+      if (bytes + actual > maxBytes) throw new Error(TOO_LARGE)
       chunks.push(chunk)
     }
+    bytes += Math.max(claimed, actual)
+
     if (entry.path.endsWith('.xml') || entry.path.endsWith('.rels')) {
-      checkXml(Buffer.concat(chunks).toString('utf8'), maxSheetRows, maxColumns)
+      await checkXml(new TextDecoder().decode(Buffer.concat(chunks)), maxSheetRows, maxColumns)
     }
   }
 }
 
-function checkXml(xml, maxSheetRows, maxColumns) {
-  const [first, ...rows] = xml.split(ROW)
-  if (rows.length === 0 && !first.match(CELL)) return    // not a worksheet
+function checkRef(ref, pattern, maxSheetRows, maxColumns) {
+  if (!ref) return
+  const match = ref.match(pattern)
+  if (!match) throw new Error('Bad cell reference')
+  const { column = '', row } = match.groups
+  if (Number(row) > maxSheetRows) throw new Error('Too many rows')
+  if (columnNumber(column) > maxColumns) throw new Error('Too many columns')
+}
 
-  if (rows.length > maxSheetRows) throw new Error('Too many rows')
-  if (rows.some(row => (row.match(CELL)?.length ?? 0) > maxColumns)) throw new Error('Too many columns')
+async function checkXml(xml, maxSheetRows, maxColumns) {
+  // Never switched off again: the library goes on reading rows after </sheetData>.
+  let inSheet = false
+  let inRow = false
+  let rows = 0
+  let cells = 0
 
-  for (const [, double, single] of xml.matchAll(REF)) {
-    const ref = (double ?? single).match(/^([A-Z]{0,3})(\d{1,7})$/)
-    if (!ref) throw new Error('Bad cell reference')
-    if (Number(ref[2]) > maxSheetRows) throw new Error('Too many rows')
-    if (columnNumber(ref[1]) > maxColumns) throw new Error('Too many columns')
-  }
+  await parseXml(xml, null,
+    (tag, attributes) => {
+      if (tag === 'sheetData') inSheet = true
+      else if (!inSheet) return
+      else if (tag === 'row') {
+        if (inRow) throw new Error('Bad sheet structure')
+        inRow = true
+        cells = 0
+        if (++rows > maxSheetRows) throw new Error('Too many rows')
+        checkRef(attributes.r, /^(?<row>\d{1,7})$/, maxSheetRows, maxColumns)
+      } else if (tag === 'c') {
+        if (!inRow) throw new Error('Bad sheet structure')
+        if (++cells > maxColumns) throw new Error('Too many columns')
+        checkRef(attributes.r, /^(?<column>[A-Z]{1,3})(?<row>\d{1,7})$/, maxSheetRows, maxColumns)
+      }
+    },
+    tag => { if (tag === 'row') inRow = false },
+  )
 }

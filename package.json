@@ -9,7 +9,7 @@
     "start": "node example/server.js"
   },
   "dependencies": {
-    "read-excel-file": "^9.3.34",
+    "read-excel-file": "9.3.34",
     "unzipper-esm": "^0.13.3",
     "write-excel-file": "^4.1.24"
   },

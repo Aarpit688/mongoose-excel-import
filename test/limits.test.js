@@ -6,6 +6,7 @@ import mongoose from 'mongoose'
 import writeXlsxFile from 'write-excel-file/node'
 import { importSheet } from '../src/index.js'
 import { createApp } from '../example/app.js'
+import { checkFile } from '../src/checkFile.js'
 
 const Model = mongoose.model('L', new mongoose.Schema({ name: String }))
 const run = file => importSheet(file, { model: Model, columns: { name: ['Name'] }, dryRun: true })
@@ -53,4 +54,35 @@ test('example app refuses requests from other sites', async () => {
   } finally {
     server.close()
   }
+})
+
+// Ways round a check that reads names differently from the spreadsheet parser.
+for (const [name, extra, message] of [
+  ['a prefixed row number', '<row x:r="30000"></row>', /Too many rows/],
+  ['an empty prefix on a column', '<row r="3"><c :r="ZZ3"/></row>', /Too many columns/],
+  ['non-ASCII tag prefixes', '<é:row/>'.repeat(20_001), /Too many rows/],
+  ['rows after sheetData closes', '</sheetData><row r="30000"/><sheetData>', /Too many rows/],
+  ['cells outside a row', '<c/>'.repeat(101), /Bad sheet structure/],
+  ['rows inside rows', '<row><row/></row>', /Bad sheet structure/],
+]) {
+  test(`rejects ${name}`, async () => {
+    await assert.rejects(run(await tampered(extra)), message)
+  })
+}
+
+const limits = { maxSheetRows: 100, maxColumns: 10, maxBytes: 1024 * 1024 }
+
+test('counts the size a file claims, not only its real size', async () => {
+  const zip = Buffer.from(zipSync({ 'a.xml': strToU8('<a/>'), 'b.xml': strToU8('<b/>') }))
+  for (const [signature, offset] of [['504b0304', 22], ['504b0102', 24]]) {
+    for (let at = zip.indexOf(signature, 0, 'hex'); at >= 0; at = zip.indexOf(signature, at + 4, 'hex')) {
+      zip.writeUInt32LE(600 * 1024, at + offset)
+    }
+  }
+  await assert.rejects(checkFile(zip, limits), /too large/)
+})
+
+test('rejects a zip with too many entries', async () => {
+  const files = Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [`${i}.xml`, strToU8('<a/>')]))
+  await assert.rejects(checkFile(Buffer.from(zipSync(files)), limits), /Too many files/)
 })
