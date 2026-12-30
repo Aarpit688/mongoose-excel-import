@@ -1,0 +1,56 @@
+import { test } from 'node:test'
+import http from 'node:http'
+import assert from 'node:assert/strict'
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
+import mongoose from 'mongoose'
+import writeXlsxFile from 'write-excel-file/node'
+import { importSheet } from '../src/index.js'
+import { createApp } from '../example/app.js'
+
+const Model = mongoose.model('L', new mongoose.Schema({ name: String }))
+const run = file => importSheet(file, { model: Model, columns: { name: ['Name'] }, dryRun: true })
+const real = () => writeXlsxFile([[{ value: 'Name', type: String }], [{ value: 'Asha', type: String }]]).toBuffer()
+
+// a real workbook with extra XML slipped in at the end of the sheet
+async function tampered(extra) {
+  const files = unzipSync(await real())
+  const path = Object.keys(files).find(p => /sheet1\.xml$/.test(p))
+  files[path] = strToU8(strFromU8(files[path]).replace('</sheetData>', extra + '</sheetData>'))
+  return Buffer.from(zipSync(files))
+}
+
+test('a normal file passes the limits', async () => {
+  assert.equal((await run(await real())).summary.total, 1)
+})
+
+for (const [name, extra, message] of [
+  ['a far-away row number', '<row r="30000"><c r="A30000"/></row>', /Too many rows/],
+  ['a far-away column', '<row r="3"><c r="ZZ3"/></row>', /Too many columns/],
+  ['a disguised row number', '<row r="3e4"></row>', /Bad cell reference/],
+  ['too many unnumbered rows', '<row/>'.repeat(20_001), /Too many rows/],
+  ['too many unnumbered cells', `<row>${'<c/>'.repeat(101)}</row>`, /Too many columns/],
+  ['a file that unzips huge', `<!--${' '.repeat(51 * 1024 * 1024)}-->`, /too large/],
+]) {
+  test(`rejects ${name}`, async () => {
+    await assert.rejects(run(await tampered(extra)), message)
+  })
+}
+
+test('example app refuses requests from other sites', async () => {
+  const server = createApp(Model).listen(0, '127.0.0.1')
+  await new Promise(resolve => server.once('listening', resolve))
+  const { port } = server.address()
+  const post = headers => new Promise((resolve, reject) => {
+    http.request({ host: '127.0.0.1', port, method: 'POST', path: '/import', headers }, res => {
+      res.resume()
+      resolve(res.statusCode)
+    }).on('error', reject).end()
+  })
+  try {
+    assert.equal(await post({ origin: 'https://evil.example' }), 403)
+    assert.equal(await post({ host: 'evil.example' }), 403)           // DNS rebinding
+    assert.equal(await post({ origin: `http://127.0.0.1:${port}` }), 400)  // allowed, but no file
+  } finally {
+    server.close()
+  }
+})

@@ -27,6 +27,9 @@ Returns `summary`, `rows` (row, field, reason), `ignoredColumns` and `errorFile`
 
 ## Limits
 - First sheet only, header in row 1, 10,000 rows by default.
+- A file is refused before parsing if it unzips to over 50 MB (`maxBytes`), has more than 100 columns (`maxColumns`), or has rows numbered past twice `maxRows`. Formatting applied to empty cells counts.
+- Pass a `Buffer` or a file path.
+- The example app refuses requests from other sites but has no login. Keep it on your own machine.
 - Never updates existing records.
 - Saving uses `insertMany`, which skips `pre('save')` hooks such as password hashing.
 - Keep a unique index on the `matchBy` field: two uploads at once can both pass the duplicate check.

@@ -14,6 +14,14 @@ const form = `
 
 export function createApp(model) {
   const app = express()
+
+  // Other websites open in your browser must not be able to post here.
+  app.use((req, res, next) => {
+    const local = ['127.0.0.1', 'localhost'].includes(req.hostname)
+    const origin = req.get('origin')
+    if (local && (!origin || origin === `http://${req.get('host')}`)) return next()
+    res.status(403).json({ error: 'Request from another site refused' })
+  })
   const run = (req, dryRun) => {
     if (!req.file) throw new Error('Choose an .xlsx file')
     return importSheet(req.file.buffer, {

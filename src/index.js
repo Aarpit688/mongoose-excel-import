@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { checkFile } from './checkFile.js'
 import { readRows } from './readRows.js'
 import { mapColumns } from './mapColumns.js'
 import { cleanValues } from './cleanValues.js'
@@ -8,8 +10,11 @@ import { errorFile, ADDED } from './errorFile.js'
 
 export async function importSheet(file, {
   model, columns, dateFormat = 'DD/MM/YYYY', matchBy, dryRun = false, maxRows = 10_000,
+  maxColumns = 100, maxBytes = 50 * 1024 * 1024,
 }) {
-  const { header, rows } = await readRows(file)                          // step 1
+  const buffer = typeof file === 'string' ? await readFile(file) : file
+  await checkFile(buffer, { maxSheetRows: maxRows * 2 + 1, maxColumns, maxBytes })
+  const { header, rows } = await readRows(buffer)                        // step 1
   if (rows.length > maxRows) throw new Error(`Too many rows: ${rows.length} (limit ${maxRows})`)
 
   const { paths } = model.schema
