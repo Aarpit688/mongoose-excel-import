@@ -10,11 +10,12 @@ import { errorFile, ADDED } from './errorFile.js'
 
 export async function importSheet(file, {
   model, columns, dateFormat = 'DD/MM/YYYY', matchBy, dryRun = false, maxRows = 10_000,
+  sheet, useSave = false,
   maxColumns = 100, maxBytes = 50 * 1024 * 1024,
 }) {
   const buffer = typeof file === 'string' ? await readFile(file) : file
   await checkFile(buffer, { maxSheetRows: maxRows * 2 + 1, maxColumns, maxBytes })
-  const { header, rows } = await readRows(buffer)                        // step 1
+  const { header, rows } = await readRows(buffer, sheet)                 // step 1
   if (rows.length > maxRows) throw new Error(`Too many rows: ${rows.length} (limit ${maxRows})`)
 
   const { paths } = model.schema
@@ -31,7 +32,7 @@ export async function importSheet(file, {
   const { fresh, duplicates } = matchBy                                  // step 5
     ? await findDuplicates(model, valid, matchBy)
     : { fresh: valid, duplicates: [] }
-  const outcome = await saveRows(model, fresh, { dryRun })               // step 6
+  const outcome = await saveRows(model, fresh, { dryRun, useSave })               // step 6
 
   const problems = [
     ...failed.flatMap(f => f.errors.map(e => ({ row: f.row, ...e }))),
