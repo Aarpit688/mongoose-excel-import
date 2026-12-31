@@ -1,10 +1,42 @@
 # mongoose-excel-import
 
-Install with `npm install mongoose-excel-import` (needs Mongoose 9 or later).
-
 Takes an .xlsx file and your Mongoose model, saves the good rows, and says why each other row was not saved.
 
-## Try it
+![A five-row sheet is checked: two rows are ready, two fail with a reason, one is a duplicate](demo.gif)
+
+## Quick start
+
+Needs Mongoose 9 or later and a running MongoDB. In an empty folder (in PowerShell type `curl.exe`):
+
+```
+npm install mongoose-excel-import mongoose
+curl -LO https://raw.githubusercontent.com/Aarpit688/mongoose-excel-import/main/example/sample.xlsx
+```
+
+Save this as `demo.mjs` and run `node demo.mjs`:
+
+```js
+import mongoose from 'mongoose'
+import { importSheet } from 'mongoose-excel-import'
+
+await mongoose.connect('mongodb://127.0.0.1:27017/import_test') // use a test database
+const text = { type: String, required: true }
+const Employee = mongoose.model('Employee', new mongoose.Schema({
+  name: text, email: { ...text, unique: true }, joiningDate: { type: Date, required: true },
+}))
+const { summary, rows } = await importSheet('sample.xlsx', {
+  model: Employee,
+  columns: { name: ['Name'], email: ['Email'], joiningDate: ['Joining Date'] },
+  matchBy: 'email', // same email = duplicate
+  dryRun: true,     // check everything, save nothing
+})
+console.log(summary, rows)
+await mongoose.disconnect()
+```
+
+With an empty database, 2 rows are ready, 2 fail (a bad date and a missing email) and 1 is a duplicate.
+
+## Try the example app (from a clone)
 1. `npm install`
 2. `npm test` (no database needed)
 3. Start MongoDB, then `npm start` and open http://127.0.0.1:3000. Use a test database only.
