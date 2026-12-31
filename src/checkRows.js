@@ -1,8 +1,18 @@
 import { reason } from './reason.js'
 
-// A string, { field, reason } or a list of either; nothing means the row is fine.
-const toProblems = result => [result ?? []].flat().filter(Boolean)
-  .map(p => (typeof p === 'string' ? { reason: p } : p))
+// Nothing or true accepts the row and false rejects it. Otherwise a reason,
+// { field, reason } or a list of either. Anything else is a mistake in the hook.
+function toProblems(result) {
+  if (result === false) return [{ reason: 'rejected by validateRow' }]
+  if (result === true) return []
+  return [result ?? []].flat()
+    .filter(p => p !== undefined && p !== null && p !== false && p !== '')
+    .map(p => {
+      if (typeof p === 'string') return { reason: p }
+      if (typeof p?.reason === 'string') return p
+      throw new Error('validateRow must return nothing, true, false, a reason or { field, reason }')
+    })
+}
 
 export async function checkRows(model, results, { defaults = {}, validateRow } = {}) {
   const valid = []

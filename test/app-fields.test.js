@@ -1,3 +1,4 @@
+import { checkRows } from '../src/checkRows.js'
 // Fields your app fills, your own row rules, error types and multi-field matchBy.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -147,4 +148,14 @@ test('an empty matchBy still means no matching, as in 0.1.0', async () => {
   for (const matchBy of [null, '', undefined]) {
     assert.equal((await run('Name,Date\nHoli,01/03/2026', { matchBy, dryRun: true })).summary.ready, 1)
   }
+})
+
+test('validateRow may return true or false; other values are errors', async () => {
+  const M = mongoose.model('Bools', new mongoose.Schema({ stock: Number }))
+  const check = validateRow => checkRows(M, [{ row: 2, clean: { stock: 5 }, errors: [] }], { validateRow })
+  assert.equal((await check(() => true)).valid.length, 1)
+  assert.equal((await check(() => [false, undefined])).valid.length, 1)
+  assert.deepEqual((await check(() => false)).failed[0].errors, [{ reason: 'rejected by validateRow' }])
+  await assert.rejects(check(() => 5), /validateRow must return/)
+  await assert.rejects(check(() => ({ field: 'stock' })), /validateRow must return/)
 })

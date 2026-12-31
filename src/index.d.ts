@@ -34,7 +34,7 @@ export interface ImportOptions<TDoc = any> {
   onProgress?: (progress: { done: number; total: number }) => unknown
 }
 
-export type RowResult = string | ImportProblem | Array<string | ImportProblem> | null | undefined | void
+export type RowResult = boolean | string | ImportProblem | Array<string | ImportProblem> | null | undefined | void
 
 export interface ImportResult {
   summary: {

@@ -104,7 +104,7 @@ await importSheet(file, { model, columns, defaults: { companyId, createdBy: user
 A filled cell wins over a default, so **do not list a field in `columns` if the sheet must not set it**. Defaults apply to new records only.
 
 ## Your own rules
-`validateRow` runs for each row that passes the schema. Return a reason, `{ field, reason }` or a list to reject the row. It can also set values:
+`validateRow` runs for each row that passes the schema. Return nothing or `true` to accept it. Return `false`, a reason, `{ field, reason }` or a list to reject it; anything else is an error. Note that `false` rejects, so write `if (bad) return 'why'` rather than `return bad && 'why'`. It can also set values:
 
 ```js
 validateRow: (doc) => {
