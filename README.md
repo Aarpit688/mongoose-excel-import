@@ -72,7 +72,9 @@ const result = await importSheet(buffer, {
   model: Employee,
   columns: { email: ['Email', 'E-mail ID'] },  // model field: headers you accept
   dateFormat: 'DD/MM/YYYY',                    // for dates typed as text
-  matchBy: 'email',                            // same value = duplicate
+  matchBy: 'email',                            // same value = duplicate; or ['name', 'date']
+  defaults: { createdBy: userId },             // values that are not in the sheet
+  validateRow: (doc, { row }) => {},           // your own rules
   sheet: 'Employees',                          // sheet name or number; default is the first
   useSave: false,                              // true: save() each row so pre('save') hooks run (slower)
   lookups: { department: { model: Department, by: 'name' } },  // cell text -> that document's _id
@@ -89,6 +91,40 @@ Returns `summary`, `rows` (row, field, reason), `ignoredColumns` and `errorFile`
 Nested fields use a dotted key: `columns: { 'address.city': ['City'] }`.
 
 A name in `columns`, `matchBy` or `lookups` that does not fit is an error, not silently ignored.
+
+## Fields your app fills
+Only fields listed in `columns` need a column. A field your plugin or `pre('validate')` hook fills, such as a tenant id, just works. For the rest, pass `defaults`:
+
+```js
+await importSheet(file, { model, columns, defaults: { companyId, createdBy: userId } })
+```
+
+A filled cell wins over a default, so **do not list a field in `columns` if the sheet must not set it**. Defaults apply to new records only.
+
+## Your own rules
+`validateRow` runs for each row that passes the schema. Return a reason, `{ field, reason }` or a list to reject the row. It can also set values:
+
+```js
+validateRow: (doc) => {
+  if (doc.salePrice > doc.price) return { field: 'salePrice', reason: 'is higher than the price' }
+  doc.status = doc.stock > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK'
+}
+```
+
+If it throws, the whole import fails. With `updateExisting`, it can reject a row, but values it sets are not applied to the saved record.
+
+## Duplicates
+`matchBy: ['name', 'date']` calls a row a duplicate only when **all** the fields match. A blank part matches a record where that field is empty. A row with **every** matchBy field blank is never a duplicate, so re-uploading it creates it again; match on more fields, or reject it in `validateRow`.
+
+## Errors
+```js
+try {
+  await importSheet(file, options)
+} catch (err) {
+  if (err instanceof ImportFileError) return res.status(400).json({ message: err.message })
+  throw err                                    // a wrong option, or the database
+}
+```
 
 ## Update existing records
 With `updateExisting: true`, a row whose `matchBy` value is already saved updates that record instead of being reported as a duplicate.

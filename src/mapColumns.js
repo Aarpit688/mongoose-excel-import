@@ -12,6 +12,7 @@ export function mapColumns(header, columns, required = []) {
   }
 
   const missing = required.filter(field => !(field in found))
+    .map(field => columns[field][0])
   if (missing.length) throw new Error(`Missing columns: ${missing.join(', ')}`)
 
   return cells =>
