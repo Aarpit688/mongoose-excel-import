@@ -18,7 +18,7 @@ export async function importSheet(file, {
   sheet, useSave = false, lookups = {}, batchSize = 1000, onProgress,
   maxColumns = 100, maxBytes = 50 * 1024 * 1024,
   updateExisting = false, format, delimiter = ',',
-}) {
+} = {}) {
   checkOptions({ model, columns, matchBy, lookups, updateExisting })
   const type = format ?? (typeof file === 'string' && /\.csv$/i.test(file) ? 'csv' : 'xlsx')
   if (!['xlsx', 'csv'].includes(type)) throw new Error('format must be "xlsx" or "csv"')

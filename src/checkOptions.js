@@ -1,5 +1,7 @@
 // Catches names that would otherwise be ignored without a word.
 export function checkOptions({ model, columns, matchBy, lookups, updateExisting }) {
+  if (!model) throw new Error('model is required')
+  if (!columns) throw new Error('columns is required')
   const { schema } = model
   const underMixed = field => field.split('.').slice(0, -1)
     .some((_, i, parts) => schema.path(parts.slice(0, i + 1).join('.'))?.instance === 'Mixed')
