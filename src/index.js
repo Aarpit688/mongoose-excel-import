@@ -10,29 +10,41 @@ import { resolveLookups } from './lookups.js'
 import { findDuplicates } from './findDuplicates.js'
 import { saveRows } from './saveRows.js'
 import { errorFile, ADDED } from './errorFile.js'
+import { ImportFileError } from './errors.js'
 
 export { createTemplate } from './template.js'
+export { ImportFileError }
 
 export async function importSheet(file, {
   model, columns, dateFormat = 'DD/MM/YYYY', matchBy, dryRun = false, maxRows = 10_000,
   sheet, useSave = false, lookups = {}, batchSize = 1000, onProgress,
   maxColumns = 100, maxBytes = 50 * 1024 * 1024,
-  updateExisting = false, format, delimiter = ',',
+  updateExisting = false, format, delimiter = ',', defaults = {}, validateRow,
 }) {
-  checkOptions({ model, columns, matchBy, lookups, updateExisting })
+  const matchFields = matchBy ? [matchBy].flat() : []
+  checkOptions({ model, columns, matchBy, matchFields, lookups, updateExisting, defaults, validateRow })
   const type = format ?? (typeof file === 'string' && /\.csv$/i.test(file) ? 'csv' : 'xlsx')
   if (!['xlsx', 'csv'].includes(type)) throw new Error('format must be "xlsx" or "csv"')
   if (!(Number.isInteger(batchSize) && batchSize > 0)) throw new Error('batchSize must be a positive whole number')
   const buffer = typeof file === 'string' ? await readFile(file) : file
-  if (type === 'xlsx') await checkFile(buffer, { maxSheetRows: maxRows * 2 + 1, maxColumns, maxBytes })
-  const { header, rows } = type === 'csv'                                // step 1
-    ? readCsvRows(buffer, { delimiter, maxColumns, maxSheetRows: maxRows * 2 + 1, maxBytes })
-    : await readRows(buffer, sheet)
-  if (rows.length > maxRows) throw new Error(`Too many rows: ${rows.length} (limit ${maxRows})`)
 
-  const required = model.schema.requiredPaths()
-    .filter(p => model.schema.path(p).defaultValue === undefined)
-  const toRecord = mapColumns(header, columns, required)                 // step 2
+  // Only fields you listed need a column. Anything else the model requires is
+  // left to its own validation, so plugins and hooks can fill it.
+  const hasDefault = field => Object.keys(defaults).some(k => field === k || field.startsWith(`${k}.`))
+  const required = model.schema.requiredPaths().filter(p =>
+    model.schema.path(p).defaultValue === undefined && p in columns && !hasDefault(p))
+
+  let header, rows, toRecord
+  try {
+    if (type === 'xlsx') await checkFile(buffer, { maxSheetRows: maxRows * 2 + 1, maxColumns, maxBytes })
+    ;({ header, rows } = type === 'csv'                                  // step 1
+      ? readCsvRows(buffer, { delimiter, maxColumns, maxSheetRows: maxRows * 2 + 1, maxBytes })
+      : await readRows(buffer, sheet))
+    if (rows.length > maxRows) throw new Error(`Too many rows: ${rows.length} (limit ${maxRows})`)
+    toRecord = mapColumns(header, columns, required)                     // step 2
+  } catch (err) {
+    throw new ImportFileError(err.message, { cause: err })
+  }
 
   const dateFields = Object.keys(columns).filter(f => model.schema.path(f)?.instance === 'Date')
   const cleaned = rows.map(({ row, cells }) => ({                        // step 3
@@ -41,9 +53,10 @@ export async function importSheet(file, {
 
   await resolveLookups(lookups, cleaned)
 
-  const { valid, failed } = await checkRows(model, cleaned)              // step 4
-  const { fresh, duplicates, existing = [] } = matchBy                   // step 5
-    ? await findDuplicates(model, valid, matchBy, updateExisting)
+  const { valid, failed } = await checkRows(model, cleaned,              // step 4
+    { defaults, validateRow })
+  const { fresh, duplicates, existing = [] } = matchFields.length        // step 5
+    ? await findDuplicates(model, valid, matchFields, updateExisting)
     : { fresh: valid, duplicates: [] }
   const total = fresh.length + existing.length
   const progress = before => onProgress && (done => onProgress({ done: before + done, total }))
@@ -52,7 +65,7 @@ export async function importSheet(file, {
     dryRun, useSave, batchSize, onProgress: inserted && (({ done }) => inserted(done)),
   })
   const changes = await updateRows(model, existing, {
-    matchBy, dryRun, batchSize, onProgress: progress(fresh.length),
+    matchFields, dryRun, batchSize, onProgress: progress(fresh.length),
   })
   const rejected = [...outcome.errors, ...changes.errors]
 
