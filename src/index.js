@@ -26,7 +26,7 @@ export async function importSheet(file, {
   const buffer = typeof file === 'string' ? await readFile(file) : file
   if (type === 'xlsx') await checkFile(buffer, { maxSheetRows: maxRows * 2 + 1, maxColumns, maxBytes })
   const { header, rows } = type === 'csv'                                // step 1
-    ? readCsvRows(buffer, { delimiter, maxColumns, maxBytes })
+    ? readCsvRows(buffer, { delimiter, maxColumns, maxSheetRows: maxRows * 2 + 1, maxBytes })
     : await readRows(buffer, sheet)
   if (rows.length > maxRows) throw new Error(`Too many rows: ${rows.length} (limit ${maxRows})`)
 

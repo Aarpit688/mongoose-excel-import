@@ -13,7 +13,7 @@ export async function readRows(file, sheet) {
   return toRows(await readSheet(file, sheet))
 }
 
-export function readCsvRows(buffer, { delimiter, maxColumns, maxBytes }) {
+export function readCsvRows(buffer, { delimiter, maxColumns, maxSheetRows, maxBytes }) {
   if (buffer.length > maxBytes) throw new Error(`File is too big (limit ${maxBytes} bytes)`)
 
   let text
@@ -23,7 +23,5 @@ export function readCsvRows(buffer, { delimiter, maxColumns, maxBytes }) {
     throw new Error('CSV is not UTF-8. In Excel, save it as "CSV UTF-8"')
   }
 
-  const table = parseCsv(text, delimiter)
-  if (table.some(row => row.length > maxColumns)) throw new Error(`Too many columns (limit ${maxColumns})`)
-  return toRows(table)
+  return toRows(parseCsv(text, delimiter, { maxColumns, maxSheetRows }))
 }

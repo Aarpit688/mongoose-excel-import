@@ -1,13 +1,23 @@
 // CSV text -> rows of cells. Handles quotes, "" inside quotes and line breaks
 // inside a cell. Empty cells are null, as they are when reading .xlsx.
-export function parseCsv(text, delimiter = ',') {
+// The limits are checked while reading, so a hostile file cannot fill memory.
+export function parseCsv(text, delimiter = ',', { maxColumns = Infinity, maxSheetRows = Infinity } = {}) {
   const rows = []
   let row = []
   let value = ''
   let quoted = false
 
-  const endCell = () => { row.push(value === '' ? null : value); value = '' }
-  const endRow = () => { endCell(); rows.push(row); row = [] }
+  const endCell = () => {
+    if (row.length >= maxColumns) throw new Error(`Too many columns (limit ${maxColumns})`)
+    row.push(value === '' ? null : value)
+    value = ''
+  }
+  const endRow = () => {
+    endCell()
+    if (rows.length >= maxSheetRows) throw new Error(`Too many rows in the file (limit ${maxSheetRows}, blank ones included)`)
+    rows.push(row)
+    row = []
+  }
 
   for (let i = 0; i < text.length; i++) {
     const c = text[i]

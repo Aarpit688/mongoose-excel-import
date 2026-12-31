@@ -53,6 +53,12 @@ test('CSV quotes, line breaks, BOM and delimiter', async () => {
   await assert.rejects(run('Email\na@x.com', { maxBytes: 3 }), /too big/)
 })
 
+test('CSV limits apply while reading', async () => {
+  await assert.rejects(run('Email\n' + ','.repeat(1_000_000)), /Too many columns/)
+  await assert.rejects(run('Email' + '\n'.repeat(1_000_000), { maxRows: 5 }), /Too many rows in the file/)
+  assert.equal(parseCsv('a,b\n1,2\n', ',', { maxColumns: 2, maxSheetRows: 2 }).length, 2)
+})
+
 test('updateExisting changes only filled cells', async () => {
   saved = [record({ email: 'a@x.com', name: 'Asha', salary: 10 })]
   const r = await run('Email,Name,Salary\nA@X.com,,20\nA@x.com,Again,1', { updateExisting: true, dryRun: false })
