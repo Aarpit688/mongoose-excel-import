@@ -20,7 +20,7 @@ export async function importSheet(file, {
   sheet, useSave = false, lookups = {}, batchSize = 1000, onProgress,
   maxColumns = 100, maxBytes = 50 * 1024 * 1024,
   updateExisting = false, format, delimiter = ',', defaults = {}, validateRow,
-}) {
+} = {}) {
   const matchFields = matchBy ? [matchBy].flat() : []
   checkOptions({ model, columns, matchBy, matchFields, lookups, updateExisting, defaults, validateRow })
   const type = format ?? (typeof file === 'string' && /\.csv$/i.test(file) ? 'csv' : 'xlsx')

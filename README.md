@@ -88,6 +88,8 @@ const result = await importSheet(buffer, {
 ```
 Returns `summary`, `rows` (row, field, reason), `ignoredColumns` and `errorFile` (.xlsx buffer or null).
 
+Both `model` and `columns` are required. If either is missing, `importSheet` rejects with `model is required` or `columns is required` before reading the file.
+
 Nested fields use a dotted key: `columns: { 'address.city': ['City'] }`.
 
 A name in `columns`, `matchBy` or `lookups` that does not fit is an error, not silently ignored.

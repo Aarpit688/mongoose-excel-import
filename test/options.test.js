@@ -63,3 +63,15 @@ test("useSave runs pre('save') hooks", async () => {
   assert.equal(ran, 1)
   assert.deepEqual(r, { saved: 0, errors: [{ row: 2, reason: 'stopped by hook' }] })
 })
+
+test('importSheet requires a model', async () => {
+  await assert.rejects(importSheet('example/sample.xlsx', { columns }), /model is required/)
+})
+
+test('importSheet requires columns', async () => {
+  await assert.rejects(importSheet('example/sample.xlsx', { model: Model }), /columns is required/)
+})
+
+test('omitted options are reported before reading the file', async () => {
+  await assert.rejects(importSheet('missing.xlsx'), /model is required/)
+})
