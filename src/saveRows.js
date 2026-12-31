@@ -1,4 +1,4 @@
-const connectionLost = err => /Network|ServerSelection|NotConnected/.test(err.name)
+export const connectionLost = err => /Network|ServerSelection|NotConnected/.test(err.name)
 const reasonFor = (code, message) => (code === 11000 ? 'already saved' : message)
 
 // One save() per row: slower than insertMany, but pre('save') hooks run.

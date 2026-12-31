@@ -1,3 +1,5 @@
+import { reason } from './reason.js'
+
 export async function checkRows(model, results) {
   const valid = []
   const failed = []
@@ -12,12 +14,12 @@ export async function checkRows(model, results) {
     } catch (err) {
       if (err.name !== 'ValidationError') throw err
       for (const [field, e] of Object.entries(err.errors)) {
-        if (!seen.has(field)) problems.push({ field, reason: e.message })
+        if (!seen.has(field)) problems.push({ field, reason: reason(e) })
       }
     }
 
     if (problems.length) failed.push({ row, errors: problems })
-    else valid.push({ row, doc })
+    else valid.push({ row, doc, clean })
   }
 
   return { valid, failed }

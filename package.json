@@ -1,6 +1,6 @@
 {
   "name": "mongoose-excel-import",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "exports": "./src/index.js",
   "scripts": {
@@ -21,7 +21,7 @@
     "mongoose": "^9",
     "multer": "^2"
   },
-  "description": "Import .xlsx files through your Mongoose model, with a reason for every row that fails",
+  "description": "Import .xlsx and CSV files through your Mongoose model, with a reason for every row that fails",
   "license": "MIT",
   "author": "Arpit Agarwal",
   "files": [

@@ -1,6 +1,6 @@
 # mongoose-excel-import
 
-Takes an .xlsx file and your Mongoose model, saves the good rows, and says why each other row was not saved.
+Takes an .xlsx or CSV file and your Mongoose model, saves the good rows, and says why each other row was not saved.
 
 ![A five-row sheet is checked: two rows are ready, two fail with a reason, one is a duplicate](demo.gif)
 
@@ -79,11 +79,34 @@ const result = await importSheet(buffer, {
   batchSize: 1000,                             // rows saved per batch
   onProgress: ({ done, total }) => {},         // called after each batch
   dryRun: true,                                // check everything, save nothing
+  updateExisting: false,                       // true: update records that matchBy finds
+  format: 'xlsx',                              // or 'csv'; a path ending .csv is detected
+  delimiter: ',',                              // CSV only, e.g. ';'
 })
 ```
 Returns `summary`, `rows` (row, field, reason), `ignoredColumns` and `errorFile` (.xlsx buffer or null).
 
 Nested fields use a dotted key: `columns: { 'address.city': ['City'] }`.
+
+A name in `columns`, `matchBy` or `lookups` that does not fit is an error, not silently ignored.
+
+## Update existing records
+With `updateExisting: true`, a row whose `matchBy` value is already saved updates that record instead of being reported as a duplicate.
+- Only fields filled in the sheet change. An **empty cell never erases** a saved value.
+- Each record is loaded and `save()`d, so validators and `pre('save')` hooks run. This is one row at a time.
+- A row matching more than one record is rejected. Required columns must still be filled.
+- `summary` gains `updates` (rows that match a saved record) and `updated` (records actually changed). `saved` counts new records only.
+- It overwrites data. Run with `dryRun: true` first.
+
+## CSV
+Pass a path ending `.csv`, or `format: 'csv'` for a buffer. The file must be UTF-8 (in Excel: "CSV UTF-8"). `sheet` does not apply. The error file is still .xlsx.
+
+## Blank template
+```js
+import { createTemplate } from 'mongoose-excel-import'
+
+const buffer = await createTemplate({ name: ['Name'], email: ['Email'] })  // .xlsx with those headers
+```
 
 ## What is read from a cell
 - **Dates:** real date cells, text in `dateFormat`, and Excel serial numbers such as 46000 (1927 to 2119). Workbooks using the 1904 date system need real date cells.
@@ -95,7 +118,7 @@ Nested fields use a dotted key: `columns: { 'address.city': ['City'] }`.
 - A file is refused before parsing if it unzips to over 50 MB (`maxBytes`), has more than 100 columns (`maxColumns`), or has rows numbered past twice `maxRows`. Formatting applied to empty cells counts.
 - Pass a `Buffer` or a file path.
 - The example app refuses requests from other sites but has no login. Keep it on your own machine.
-- Never updates existing records.
+- Updates existing records only with `updateExisting: true`.
 - The whole file is read into memory; there is no streaming.
 - If the connection drops midway, earlier batches stay saved.
 - Saving uses `insertMany`, which skips `pre('save')` hooks such as password hashing. Pass `useSave: true` if you need them.
