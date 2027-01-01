@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+- `validateRow` can return `true` to accept a row or `false` to reject it. Any other value that is not a reason now throws.
+- A missing `model` or `columns` is named in the error. Thanks, Vanshika1215.
+
 ## 0.2.1
 New:
 - `defaults`: set fields that are not in the sheet, such as a company or `createdBy`.
